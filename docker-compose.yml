@@ -1,0 +1,102 @@
+services:
+  # ---------------------------------------------------------------------
+  # Reverse proxy: single public entrypoint, terminates TLS (if configured)
+  # and forwards everything — including the /api/terminal WebSocket
+  # upgrade — to the `web` service.
+  # ---------------------------------------------------------------------
+  nginx:
+    image: nginx:1.27-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      # - "443:443"   # enable once you have certs, see DEPLOYMENT.md
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+      # - ./nginx/certs:/etc/nginx/certs:ro
+    depends_on:
+      - web
+    networks:
+      - edge
+
+  # ---------------------------------------------------------------------
+  # Next.js website + WebSocket terminal gateway.
+  # Talks to Docker only through `docker-proxy` (never mounts the real
+  # docker.sock itself), and only ever execs into the named
+  # `ubuntu-terminal` container.
+  # ---------------------------------------------------------------------
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: 3000
+      DOCKER_HOST: tcp://docker-proxy:2375
+      TERMINAL_CONTAINER_NAME: ubuntu-terminal
+    depends_on:
+      - docker-proxy
+      - ubuntu-terminal
+    networks:
+      - edge
+      - control
+    # No ports published here: nginx is the only thing that talks to `web`.
+
+  # ---------------------------------------------------------------------
+  # Docker socket proxy: gives `web` just enough Docker API access to
+  # inspect + exec into containers, without ever handing it the real
+  # docker.sock (which is root-equivalent on the host).
+  # ---------------------------------------------------------------------
+  docker-proxy:
+    image: tecnativa/docker-socket-proxy:0.3
+    restart: unless-stopped
+    environment:
+      CONTAINERS: 1   # allow GET /containers (list/inspect)
+      EXEC: 1         # allow POST/GET /exec (create/start/resize)
+      POST: 1         # allow the POST verb at all, for the sections above
+      # Everything else (images, volumes, networks, build, swarm, system,
+      # info, auth, secrets, plugins, ...) stays disabled by default.
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - control
+    # Not published to `edge` or the host: only `web` can reach it.
+
+  # ---------------------------------------------------------------------
+  # The Ubuntu shell environment itself. No published ports, no
+  # privileged mode, no host mounts, non-root default user, and hard
+  # resource ceilings so a runaway shell can't take down the host.
+  # ---------------------------------------------------------------------
+  ubuntu-terminal:
+    build:
+      context: ./docker/ubuntu-terminal
+      dockerfile: Dockerfile
+    container_name: ubuntu-terminal
+    restart: unless-stopped
+    user: workspace
+    volumes:
+      - workspace_home:/home/workspace
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    pids_limit: 128
+    mem_limit: 512m
+    memswap_limit: 512m
+    cpus: "1.0"
+    networks:
+      - isolated
+    # No `ports:` — this container is never reachable from outside Docker.
+    # No `privileged: true`, no docker.sock mount, no host bind mounts.
+
+networks:
+  edge:        # internet-facing: nginx <-> web
+  control:     # web <-> docker-proxy (Docker API access, restricted)
+  isolated:    # ubuntu-terminal only exists so Docker can exec into it
+
+volumes:
+  workspace_home:

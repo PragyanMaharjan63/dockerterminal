@@ -1,0 +1,25 @@
+# dependencies
+node_modules
+
+# Next.js build output
+.next
+out
+
+# env files (never commit secrets)
+.env
+.env.local
+.env.*.local
+
+# TypeScript build cache
+*.tsbuildinfo
+next-env.d.ts
+
+# logs
+*.log
+npm-debug.log*
+
+# OS / editor cruft
+.DS_Store
+.vscode/*
+!.vscode/extensions.json
+.idea

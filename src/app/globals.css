@@ -1,0 +1,35 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background:
+    radial-gradient(1200px 600px at 80% -10%, rgba(56, 189, 248, 0.10), transparent),
+    radial-gradient(900px 500px at 0% 0%, rgba(168, 85, 247, 0.08), transparent),
+    #0a0e14;
+}
+
+/* xterm.js ships its own CSS via `xterm/css/xterm.css`, imported directly
+   in TerminalWidget.tsx. This file only holds page-level styling. */
+
+::selection {
+  background: rgba(56, 189, 248, 0.35);
+}
+
+.scrollbar-thin {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(148, 163, 184, 0.35) transparent;
+}
+.scrollbar-thin::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+.scrollbar-thin::-webkit-scrollbar-thumb {
+  background-color: rgba(148, 163, 184, 0.35);
+  border-radius: 9999px;
+}
